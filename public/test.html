@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Тестирование API системы управления контрактами</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            line-height: 1.6;
+        }
+        .container {
+            background: #f5f5f5;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .success {
+            background: #d4edda;
+            color: #155724;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+        }
+        .info {
+            background: #d1ecf1;
+            color: #0c5460;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 10px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        input, select {
+            padding: 8px;
+            margin: 5px 0;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            width: 100%;
+        }
+        .response {
+            background: #fff;
+            border: 1px solid #ddd;
+            padding: 10px;
+            border-radius: 4px;
+            margin-top: 10px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        pre {
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+        .hidden {
+            display: none;
+        }
+        .tabs {
+            display: flex;
+            margin-bottom: 20px;
+        }
+        .tab-button {
+            background: #e9ecef;
+            border: none;
+            padding: 10px 20px;
+            cursor: pointer;
+            border-radius: 4px 4px 0 0;
+        }
+        .tab-button.active {
+            background: #007bff;
+            color: white;
+        }
+        .tab-content {
+            display: none;
+        }
+        .tab-content.active {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <h1>🔗 Тестирование API системы управления контрактами</h1>
+
+    <div class="info">
+        <strong>Сервер запущен на:</strong> http://localhost:3001<br>
+        <strong>Тестовые учетные данные:</strong><br>
+        - Admin: admin / password123<br>
+        - Менеджер: manager1 / password123<br>
+        - Пользователи: user_*123 / password123
+    </div>
+
+    <div class="tabs">
+        <button class="tab-button active" onclick="showTab('auth')">Аутентификация</button>
+        <button class="tab-button" onclick="showTab('contracts')">Контракты</button>
+        <button class="tab-button" onclick="showTab('documents')">Документы</button>
+    </div>
+
+    <!-- Аутентификация -->
+    <div id="auth" class="tab-content active">
+        <div class="container">
+            <h2>🔐 Аутентификация</h2>
+            <div>
+                <input type="text" id="username" placeholder="Имя пользователя" value="admin">
+                <input type="password" id="password" placeholder="Пароль" value="password123">
+                <button onclick="login()">Войти</button>
+                <button onclick="checkProfile()">Получить профиль</button>
+                <button onclick="verifyToken()">Проверить токен</button>
+            </div>
+            <div id="auth-response" class="response hidden"></div>
+        </div>
+    </div>
+
+    <!-- Контракты -->
+    <div id="contracts" class="tab-content">
+        <div class="container">
+            <h2>📋 Контракты</h2>
+            <div>
+                <button onclick="getContracts()">Получить контракты</button>
+                <button onclick="createTestContract()">Создать тестовый контракт</button>
+            </div>
+            <div id="contracts-response" class="response hidden"></div>
+        </div>
+    </div>
+
+    <!-- Документы -->
+    <div id="documents" class="tab-content">
+        <div class="container">
+            <h2>📄 Документы</h2>
+            <div>
+                <input type="file" id="fileInput" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.png">
+                <select id="contractSelect">
+                    <option value="">Выберите контракт</option>
+                </select>
+                <button onclick="getContractDocuments()">Получить документы</button>
+                <button onclick="uploadDocument()">Загрузить документ</button>
+            </div>
+            <div id="documents-response" class="response hidden"></div>
+        </div>
+    </div>
+
+    <script>
+        let authToken = null;
+
+        function showTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            document.querySelectorAll('.tab-button').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            document.getElementById(tabId).classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        async function makeRequest(url, options = {}) {
+            const fullUrl = url.startsWith('http') ? url : `http://localhost:3001${url}`;
+            const defaultOptions = {
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...options.headers
+                },
+                ...options
+            };
+
+            if (authToken && !defaultOptions.headers.Authorization) {
+                defaultOptions.headers.Authorization = `Bearer ${authToken}`;
+            }
+
+            console.log(`Making request to: ${fullUrl}`, { method: options.method || 'GET' });
+
+            try {
+                const response = await fetch(fullUrl, defaultOptions);
+                console.log(`Response status: ${response.status}`);
+                const data = await response.json();
+                console.log('Response data:', data);
+                return { response, data };
+            } catch (error) {
+                console.error('Fetch error:', error);
+                return { response: null, error };
+            }
+        }
+
+        function showResponse(elementId, result) {
+            const element = document.getElementById(elementId);
+            element.classList.remove('hidden');
+
+            if (result.error) {
+                element.innerHTML = `<div class="error">Ошибка: ${result.error.message}</div>`;
+            } else if (!result.response.ok) {
+                element.innerHTML = `<div class="error">Ошибка ${result.response.status}: ${result.data?.message || 'Unknown error'}</div>`;
+            } else {
+                element.innerHTML = `
+                    <div class="success">Успех!</div>
+                    <pre>${JSON.stringify(result.data, null, 2)}</pre>
+                `;
+                if (elementId === 'auth-response' && result.data.success && result.data.data?.token) {
+                    authToken = result.data.data.token;
+                    loadContractsForSelect();
+                }
+            }
+        }
+
+        // Аутентификация
+        async function login() {
+            console.log('=== LOGIN BUTTON CLICKED ===');
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            console.log('Username:', username);
+            console.log('Password:', password);
+
+            const result = await makeRequest('/api/auth/login', {
+                method: 'POST',
+                body: JSON.stringify({ username, password })
+            });
+
+            console.log('Login result:', result);
+            showResponse('auth-response', result);
+        }
+
+        async function checkProfile() {
+            const result = await makeRequest('/api/auth/profile');
+            showResponse('auth-response', result);
+        }
+
+        async function verifyToken() {
+            const result = await makeRequest('/api/auth/verify');
+            showResponse('auth-response', result);
+        }
+
+        // Контракты
+        async function getContracts() {
+            const result = await makeRequest('/api/contracts');
+            showResponse('contracts-response', result);
+        }
+
+        async function createTestContract() {
+            if (!authToken) {
+                alert('Сначала войдите в систему!');
+                return;
+            }
+
+            const testContract = {
+                contract_number: `TEST-${Date.now()}`,
+                title: 'Тестовый контракт',
+                supplier_name: 'Тестовый поставщик',
+                department_id: 1,
+                start_date: '2025-01-01',
+                end_date: '2025-12-31',
+                description: 'Тестовый контракт для проверки API'
+            };
+
+            const result = await makeRequest('/api/contracts', {
+                method: 'POST',
+                body: JSON.stringify(testContract)
+            });
+
+            showResponse('contracts-response', result);
+            if (result.data?.success) {
+                loadContractsForSelect();
+            }
+        }
+
+        async function loadContractsForSelect() {
+            if (!authToken) return;
+            const result = await makeRequest('/api/contracts');
+            if (result.data?.success && result.data.data?.contracts) {
+                const select = document.getElementById('contractSelect');
+                select.innerHTML = '<option value="">Выберите контракт</option>';
+                result.data.data.contracts.forEach(contract => {
+                    const option = document.createElement('option');
+                    option.value = contract.id;
+                    option.textContent = `${contract.contract_number} - ${contract.title}`;
+                    select.appendChild(option);
+                });
+            }
+        }
+
+        // Документы
+        async function getContractDocuments() {
+            const contractId = document.getElementById('contractSelect').value;
+            if (!contractId) {
+                alert('Выберите контракт!');
+                return;
+            }
+            const result = await makeRequest(`/api/documents/contract/${contractId}`);
+            showResponse('documents-response', result);
+        }
+
+        async function uploadDocument() {
+            const fileInput = document.getElementById('fileInput');
+            const contractSelect = document.getElementById('contractSelect');
+
+            if (!fileInput.files[0]) {
+                alert('Выберите файл!');
+                return;
+            }
+
+            if (!contractSelect.value) {
+                alert('Выберите контракт!');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('document', fileInput.files[0]);
+            formData.append('contract_id', contractSelect.value);
+            formData.append('document_type', 'contract_main');
+            formData.append('description', 'Загружен через тест');
+
+            const result = await makeRequest('/api/documents/upload', {
+                method: 'POST',
+                headers: {},
+                body: formData
+            });
+
+            showResponse('documents-response', result);
+        }
+
+        // Инициализация
+        document.addEventListener('DOMContentLoaded', function() {
+            makeRequest('/api/health').then(result => {
+                if (result.data?.success) {
+                    console.log('✅ Сервер работает:', result.data);
+                } else {
+                    console.error('❌ Проблема с сервером:', result);
+                }
+            });
+        });
+
+        document.addEventListener('keydown', function(e) {
+            if (e.ctrlKey && e.key === 'Enter') {
+                login();
+            }
+        });
+    </script>
+</body>
+</html>
